@@ -1,0 +1,55 @@
+name: Build Star Client APK
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ZalithLauncher/ZalithLauncher2
+          ref: a82ffd63b77cac3803132b953c574f49bc32d793
+          submodules: recursive
+
+      - name: Rebrand as Star Client
+        run: |
+          set -e
+          cd ZalithLauncher
+          sed -i 's/^launcher_name=.*/launcher_name=StarClient/; s/^launcher_app_name=.*/launcher_app_name=Star Client/; s/^launcher_short_name=.*/launcher_short_name=Star/' gradle.properties
+          sed -i 's/applicationId = zalithPackageName/applicationId = "com.starclient.launcher"/' build.gradle.kts
+          MAIN=src/main/java/com/movtery/zalithlauncher/ui/screens/main/MainScreen.kt
+          sed -i 's/text = BuildKeys.LAUNCHER_IDENTIFIER,/text = "★ Star Client (Unofficial mod of Zalith Launcher 2)",/' $MAIN
+          grep -q 'com.starclient.launcher' build.gradle.kts
+          grep -q 'Unofficial mod' $MAIN
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: |
+          curl -fsL https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-gnu-v4.1.2.tgz |
+            tar xz -C "$HOME/.cargo/bin" --strip-components=1
+
+      - name: Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        env:
+          OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
+        run: |
+          chmod +x gradlew
+          ./gradlew ZalithLauncher:assembleDebug -Darch=arm64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: StarClient-arm64
+          path: ZalithLauncher/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
